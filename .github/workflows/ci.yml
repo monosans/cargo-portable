@@ -44,10 +44,11 @@ jobs:
         with:
           components: clippy, rustfmt
           # Exercise the musl, glibc powerpc and iOS archive tests in binary_format.rs
-          # and the Thumb glibc sysroot test.
+          # and the 32-bit ARM sysroot tests.
           targets: >-
             riscv64gc-unknown-linux-musl, loongarch64-unknown-linux-musl, powerpc64-unknown-linux-musl,
-            powerpc-unknown-linux-gnu, aarch64-apple-ios, aarch64-apple-ios-sim, thumbv7neon-unknown-linux-gnueabihf
+            powerpc-unknown-linux-gnu, aarch64-apple-ios, aarch64-apple-ios-sim, thumbv7neon-unknown-linux-gnueabihf,
+            arm-unknown-linux-gnueabi, armv7-unknown-linux-musleabihf
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # For the -fuse-ld=mold and -fuse-ld=wild test.

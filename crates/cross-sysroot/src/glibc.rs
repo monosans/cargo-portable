@@ -615,6 +615,7 @@ unsafe extern "C" {
     // enough; std's own definition wins in Rust programs.
     if a.starts_with("arm") || a.starts_with("thumb") {
         sources.insert("eh_personality".into(), ARM_EH_PERSONALITY.into());
+        sources.insert("arm_sync".into(), crate::ARM_SYNC_RT.into());
     }
     for (name, asm) in arch.nonshared_asm {
         sources.insert(

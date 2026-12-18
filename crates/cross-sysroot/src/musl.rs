@@ -16,7 +16,7 @@ use object::{Object as _, ObjectSymbol as _, SymbolFlags, SymbolKind};
 
 use crate::target::Target;
 use crate::toolchain::{Toolchain, run};
-use crate::{ATOMIC_RT, ar, glibc};
+use crate::{ARM_SYNC_RT, ATOMIC_RT, ar, glibc};
 
 const STACK_CHK_FAIL_LOCAL: &str = r#"#![no_std]
 unsafe extern "C" {
@@ -100,6 +100,7 @@ fn build_nonshared(tc: &Toolchain, target: &Target, work: &Path, out: &Path) -> 
     }
     if arm {
         add("eh_personality", glibc::ARM_EH_PERSONALITY)?;
+        add("arm_sync", ARM_SYNC_RT)?;
     }
     // i386's libunwind.a calls the hidden __stack_chk_fail_local, which
     // libc.a has but a shared libc cannot export. Static links still take

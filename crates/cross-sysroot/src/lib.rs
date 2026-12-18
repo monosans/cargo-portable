@@ -63,6 +63,7 @@ static DARWIN_STUBS: &[(&str, &[u8])] = &[
 ];
 static SDK_SETTINGS: &[u8] = include_bytes!("../data/SDKSettings.json");
 pub(crate) const ATOMIC_RT: &str = include_str!("rt/atomic.rs");
+pub(crate) const ARM_SYNC_RT: &str = include_str!("rt/arm_sync.rs");
 
 /// A prepared sysroot for one target.
 #[derive(Clone, Debug)]
@@ -1095,6 +1096,110 @@ int main(void) {
     }
 
     #[test]
+    fn armv6_glibc_sysroot_links_c_sync_atomics() {
+        let tc = Toolchain::detect().unwrap();
+        let target = Target::parse("arm-unknown-linux-gnueabi.2.17").unwrap();
+        if tc.check_target_installed(&target.triple).is_err() {
+            return;
+        }
+        let sr = prepare(&tc, &target).unwrap().dir.unwrap();
+        let members = ar::read(&sr.join("libc_nonshared.a")).unwrap();
+        let (_, sync) = members.iter().find(|(n, _)| n == "ns_arm_sync.o").unwrap();
+        let obj = object::File::parse(sync.as_slice()).unwrap();
+        for name in [
+            "__sync_val_compare_and_swap_1",
+            "__sync_fetch_and_add_4",
+            "__sync_synchronize",
+        ] {
+            let sym = obj.symbol_by_name(name).unwrap();
+            let SymbolFlags::Elf { st_other, .. } = sym.flags() else {
+                unreachable!()
+            };
+            assert_eq!(st_other & 0x3, object::elf::STV_HIDDEN, "{name}");
+        }
+        let Ok(clang) = clang::find(&target) else {
+            return;
+        };
+
+        // Clang targets a pre-ARMv6 core for arm-*-gnueabi, which has no
+        // ldrex/strex, so these become __sync_* libcalls. Clang 20 and 23 emit
+        // the same calls for C11 atomics, as in aws-lc's refcount_c11.c.
+        let dir = temp_test_dir("armv6-c-sync");
+        let c_src = dir.join("probe.c");
+        let c_obj = dir.join("probe.o");
+        fs::write(
+            &c_src,
+            r#"
+int main(void) {
+    static unsigned char b;
+    static unsigned short h;
+    static unsigned int w;
+    __sync_val_compare_and_swap(&b, 0, 1);
+    __sync_val_compare_and_swap(&h, 0, 2);
+    __sync_val_compare_and_swap(&w, 0, 3);
+    __sync_fetch_and_add(&w, 4);
+    __sync_synchronize();
+    return __sync_lock_test_and_set(&w, 0) == 7 ? 0 : 1;
+}
+"#,
+        )
+        .unwrap();
+        toolchain::run(
+            clang
+                .command()
+                .args([
+                    "--target=arm-unknown-linux-gnueabi",
+                    "-O2",
+                    "-fPIE",
+                    "-c",
+                    "-o",
+                ])
+                .arg(&c_obj)
+                .arg(&c_src),
+        )
+        .unwrap();
+        let obj_bytes = fs::read(&c_obj).unwrap();
+        let obj = object::File::parse(obj_bytes.as_slice()).unwrap();
+        let undefs: std::collections::BTreeSet<_> = obj
+            .symbols()
+            .filter(|s| s.is_undefined())
+            .filter_map(|s| s.name().ok().map(str::to_string))
+            .collect();
+        assert!(
+            undefs.contains("__sync_val_compare_and_swap_4"),
+            "expected clang to emit __sync_* libcalls (got {undefs:?})"
+        );
+
+        let libdir = tc.target_libdir(&target.triple);
+        let cb = fs::read_dir(&libdir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("libcompiler_builtins-") && n.ends_with(".rlib"))
+            })
+            .expect("compiler_builtins rlib");
+        let out_bin = dir.join("probe");
+        toolchain::run(
+            tc.lld("gnu")
+                .arg(sr.join("Scrt1.o"))
+                .arg(sr.join("crtbeginS.o"))
+                .arg(format!("-L{}", sr.display()))
+                .args(["--dynamic-linker=/lib/ld-linux.so.3", "-pie"])
+                .arg(&c_obj)
+                .args(["-lc"])
+                .arg(&cb)
+                .args(["-o"])
+                .arg(&out_bin),
+        )
+        .unwrap();
+        assert!(out_bin.is_file());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn musl_nonshared_has_atomic_helpers_on_both_pointer_widths() {
         let tc = Toolchain::detect().unwrap();
         let t32 = Target::parse("i686-unknown-linux-musl").unwrap();
@@ -1114,8 +1219,10 @@ int main(void) {
             let members = ar::read(&dir.join("libc_nonshared.a")).unwrap();
             let names: Vec<_> = members.iter().map(|(n, _)| n.as_str()).collect();
             assert!(
-                names.contains(&"atomic.o") && names.contains(&"eh_personality.o"),
-                "armv7 musl libc_nonshared.a should contain atomic.o and eh_personality.o, got {names:?}"
+                names.contains(&"atomic.o")
+                    && names.contains(&"eh_personality.o")
+                    && names.contains(&"arm_sync.o"),
+                "armv7 musl libc_nonshared.a should contain atomic.o, eh_personality.o and arm_sync.o, got {names:?}"
             );
         }
         let t64 = Target::parse("aarch64-unknown-linux-musl").unwrap();

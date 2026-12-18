@@ -195,8 +195,12 @@ version (32-bit PowerPC, which Zig 0.17 dropped, uses the part of Zig
   `__libc_csu_init` on glibc < 2.34) plus compiler-rt helpers that clang-built
   C calls and Rust's `compiler_builtins` lacks: `__atomic_*` helpers (built
   from [`crates/cross-sysroot/src/rt/atomic.rs`](crates/cross-sysroot/src/rt/atomic.rs)),
-  `__cpu_model` on x86, `__clear_cache` on ARM, and `__aeabi_read_tp` on
-  32-bit ARM (using the `0xffff0fe0` kernel helper on `armv5te`).
+  `__cpu_model` on x86, `__clear_cache` on ARM, `__aeabi_read_tp` on
+  32-bit ARM (using the `0xffff0fe0` kernel helper on `armv5te`), and the
+  `__sync_*` helpers on 32-bit ARM (built from
+  [`crates/cross-sysroot/src/rt/arm_sync.rs`](crates/cross-sysroot/src/rt/arm_sync.rs)
+  on the `0xffff0fc0` and `0xffff0fa0` kernel helpers), which clang calls
+  for atomics when it targets cores older than ARMv6.
 
 Platform-specific link adjustments in
 [`crates/cargo-portable/src/link.rs`](crates/cargo-portable/src/link.rs):
@@ -215,8 +219,9 @@ Uses rustup's `self-contained` musl (`crt1.o`, `rcrt1.o`, `crti.o`, `crtn.o`,
 `-lpthread`, `-ldl`, `-lrt`, `-lutil`, `-lcrypt`, `-lresolv`, `-lxnet`, and
 `-latomic` because musl folds them into `libc.a`. On 32-bit x86 and 32-bit
 ARM musl, [`crates/cross-sysroot/src/musl.rs`](crates/cross-sysroot/src/musl.rs)
-builds a `libc_nonshared.a` with the `__atomic_*` helpers (plus the weak EH
-personality routine on 32-bit ARM, and `__stack_chk_fail_local` on i386),
+builds a `libc_nonshared.a` with the `__atomic_*` helpers (plus the
+`__sync_*` helpers and the weak EH personality routine on 32-bit ARM, and
+`__stack_chk_fail_local` on i386),
 which the link driver appends even under `-nodefaultlibs` or `-shared`.
 
 Links with `-shared`, or non-static links that ask for `-lgcc_s` (rustc's

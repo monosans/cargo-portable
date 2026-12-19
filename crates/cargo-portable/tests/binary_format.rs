@@ -3330,7 +3330,7 @@ fn isolated_build_audits_only_reported_artifacts_even_when_fresh() {
         assert_eq!(messages.last().unwrap()["success"], true);
         let artifact = messages
             .iter()
-            .find(|m| m["reason"] == "compiler-artifact")
+            .find(|m| m["reason"] == "compiler-artifact" && m["executable"].is_string())
             .unwrap();
         let path = PathBuf::from(artifact["executable"].as_str().unwrap());
         assert!(path.starts_with(dir.path()));

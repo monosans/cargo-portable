@@ -467,7 +467,7 @@ so one build serves the prebuilt and the source-built std alike. It is cached
 by target spec, since the glibc headers differ by version, and by the
 `rustc -vV` output.
 
-`linker_in_rustflags` adds `-Lcrate=<dir>` when the target's effective
+`linker_in_rustflags` adds `-Lall=<dir>` when the target's effective
 rustflags (or the global ones in a multi-target build) request either
 option and the target's library directory has no `libprofiler_builtins-*`,
 so a later rustup std that ships one wins. `cargo portable env` does the same

@@ -79,7 +79,7 @@ fn main() {
         }
         std::hint::black_box((__confstr_xpg7 as *const (), __pthread_kill_xpg7 as *const (), __strftime_xpg7 as *const ()));
     }
-    let h = std::thread::spawn(|| std::env::args().count());
+    let h = std::thread::spawn(hello_args::count);
     let n = h.join().unwrap();
     #[cfg(target_os = "freebsd")]
     freebsd_system_libs();

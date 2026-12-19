@@ -97,7 +97,7 @@ The linker must be on `PATH`, or given as an explicit path (`-fuse-ld=/path/to/m
 
 ## Profile-guided optimization
 
-`-C profile-generate` and `-C instrument-coverage` link LLVM's profile runtime, the `profiler_builtins` crate. rustup's standard library lacks it on many targets, among them `i686-unknown-linux-musl`, `armv5te-unknown-linux-gnueabi`, `thumbv7neon-unknown-linux-gnueabihf`, the soft-float ARM and `armv7-unknown-linux-musleabihf` targets, `i686-unknown-freebsd`, `x86_64-unknown-netbsd`, illumos and Solaris, so rustc fails with `can't find crate for profiler_builtins`. When the target's rustflags ask for either option and its standard library has no runtime, `cargo-portable` builds one with Clang and the selected `rustc`, caches it, and points rustc at it with `-L crate=`. rustup's installation stays unchanged.
+`-C profile-generate` and `-C instrument-coverage` link LLVM's profile runtime, the `profiler_builtins` crate. rustup's standard library lacks it on many targets, among them `i686-unknown-linux-musl`, `armv5te-unknown-linux-gnueabi`, `thumbv7neon-unknown-linux-gnueabihf`, the soft-float ARM and `armv7-unknown-linux-musleabihf` targets, `i686-unknown-freebsd`, `x86_64-unknown-netbsd`, illumos and Solaris, so rustc fails with `can't find crate for profiler_builtins`. When the target's rustflags ask for either option and its standard library has no runtime, `cargo-portable` builds one with Clang and the selected `rustc`, caches it, and points rustc at it with `-L all=`. rustup's installation stays unchanged.
 
 ```sh
 RUSTFLAGS="-C profile-generate=/tmp/pgo" cargo portable build --release --target armv7-unknown-linux-musleabihf

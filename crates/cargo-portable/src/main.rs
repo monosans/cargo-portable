@@ -2067,7 +2067,7 @@ fn multi_target_sysroot(
     Ok(Some(root))
 }
 
-/// `-Lcrate=` for the profile runtime when `flags` instrument a target whose
+/// `-Lall=` for the profile runtime when `flags` instrument a target whose
 /// standard library lacks one and don't already search it, as after
 /// `cargo portable env`. `sysroot` is the target's `--sysroot=` flag, if any.
 fn profiler_flag(
@@ -2089,7 +2089,10 @@ fn profiler_flag(
         .and_then(|s| s.strip_prefix("--sysroot="))
         .map_or(tc.sysroot.as_path(), Path::new);
     Ok(cross_sysroot::profiler::prepare(tc, root, t)?
-        .map(|dir| format!("-Lcrate={}", dir.display()))
+        // rustc looks the runtime up as a direct dependency of each
+        // instrumented crate and, through every instrumented dependency it
+        // loads, as a transitive one; `crate=` covers only the first.
+        .map(|dir| format!("-Lall={}", dir.display()))
         .filter(|flag| !flags.contains(flag)))
 }
 

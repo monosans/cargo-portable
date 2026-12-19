@@ -7,5 +7,6 @@ edition = "2024"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(audit_gettid)', 'cfg(macos_12)'] }
 
 [dependencies]
+hello-args = { path = "args" }
 
 [workspace]

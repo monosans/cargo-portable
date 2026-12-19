@@ -57,7 +57,7 @@ pub fn requested<'a>(args: impl IntoIterator<Item = &'a str>) -> bool {
     generate || coverage
 }
 
-/// Return the directory holding `profiler_builtins` for `rustc -L crate=`,
+/// Return the directory holding `profiler_builtins` for `rustc -L all=`,
 /// or `None` when the target's standard library under `rust_sysroot` has
 /// one or the runtime has no port to the target.
 pub fn prepare(tc: &Toolchain, rust_sysroot: &Path, target: &Target) -> Result<Option<PathBuf>> {

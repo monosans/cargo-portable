@@ -1,0 +1,93 @@
+name: try-android-run
+on:
+  workflow_dispatch:
+    inputs:
+      pack-run:
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-pack
+          path: dist
+          run-id: ${{ inputs.pack-run }}
+          github-token: ${{ github.token }}
+      - run: cargo build --locked
+      - name: Build Rust and C executables without the NDK
+        env:
+          CARGO_PORTABLE_ANDROID_BACKEND: portable
+        run: |
+          set -euxo pipefail
+          export CARGO_PORTABLE_DATA=$PWD/dist
+          unset ANDROID_NDK_HOME ANDROID_NDK ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME
+          printf '#include <stdio.h>\n_Thread_local int x = 7;\nint main(void) { printf("hello from C %%d\\n", x); return 0; }\n' > hello.c
+          for api in 21 29 35; do
+            mkdir -p bins/$api
+            for t in x86_64-linux-android i686-linux-android aarch64-linux-android armv7-linux-androideabi; do
+              CARGO_TARGET_DIR=$PWD/out/$api target/debug/cargo-portable portable build --locked \
+                --manifest-path tests/fixtures/android/Cargo.toml --features configure-probe --target $t.$api
+              cp out/$api/$t/debug/android-jni bins/$api/$t-rust
+              target/debug/cargo-portable cc --target $t.$api hello.c -o bins/$api/$t-c
+            done
+          done
+          file bins/*/*
+          readelf -lW bins/21/aarch64-linux-android-rust | grep -E 'interpreter|TLS|LOAD'
+          readelf -lW bins/29/aarch64-linux-android-c | grep -E 'interpreter|TLS|LOAD'
+      - name: Compare startup objects with the NDK
+        run: |
+          set -x
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib
+          ours=$(find ~/.cache/cargo-portable -path '*usr/lib' -type d | head -1)
+          for t in aarch64-linux-android/21 aarch64-linux-android/29 armv7a-linux-androideabi/29 i686-linux-android/21 x86_64-linux-android/35; do
+            for o in crtbegin_dynamic.o crtend_android.o; do
+              echo "== $t/$o"
+              diff <(llvm-nm-18 "$ndk/$t/$o" 2>/dev/null || nm "$ndk/$t/$o") <(nm "$ours/$t/$o") || true
+              diff <(readelf -SW "$ndk/$t/$o" | awk '/\]/ {print $2, $3}') <(readelf -SW "$ours/$t/$o" | awk '/\]/ {print $2, $3}') || true
+            done
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bins
+          path: bins
+  run:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 21
+            image: default
+          - api: 29
+            image: default
+          - api: 35
+            image: google_apis
+    steps:
+      - uses: actions/checkout@v7
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@v8
+        with:
+          name: bins
+          path: all
+      - run: mv all/${{ matrix.api }} bins
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.image }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: sh .github/try/run.sh

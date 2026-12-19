@@ -28,6 +28,8 @@ Run `cargo portable targets` to list every supported Rust-to-clang mapping and c
 | `{x86_64,aarch64,i686}-pc-windows-msvc` | MSVC SDK | Requires Microsoft's Visual C++ runtime and Windows SDK via `cargo portable fetch-msvc-sdk` or `CARGO_PORTABLE_MSVC_SDK`. See [Windows MSVC](../guides/windows-msvc.md). |
 | `{x86_64,aarch64,i686}-unknown-freebsd[.<release>]` | FreeBSD 14 | Supports FreeBSD 14 or later. |
 | `x86_64-unknown-netbsd[.<release>]` | NetBSD 10.1 | Supports NetBSD 10.1 or later. |
+| `x86_64-unknown-illumos` | illumos sysroot 20210501 | Links against the libraries of the illumos sysroot Rust's own illumos builds use. C only: libc++ does not support illumos. |
+| `x86_64-pc-solaris` | Solaris 11.4 | Links against the same illumos libraries and headers, which Solaris 11.4 runs binaries for. C functions illumos added after the fork link but may be missing at run time. C only. `sparcv9-sun-solaris` is not supported. |
 | `wasm32-wasip1`, `wasm32-wasip2`, `wasm32-wasip1-threads` | WASI | C and C++ (`-fno-exceptions`; single-threaded for `wasip1`/`wasip2`, threaded for `wasip1-threads`). Older Apple Clang lacks the `wasm32` target; use Homebrew LLVM or `zig` on macOS. |
 
 ## Linux targets without prebuilt std

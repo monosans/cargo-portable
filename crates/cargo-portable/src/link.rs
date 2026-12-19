@@ -258,7 +258,7 @@ pub fn select_linker<'a>(target: &Target, args: &'a [String]) -> (Linker<'a>, Op
 pub fn lld_args(env: &LinkEnv, args: &[String]) -> Result<Vec<String>> {
     match env.target.libc {
         Libc::Android(api) => android(env, args, api),
-        Libc::Glibc(_) | Libc::Musl | Libc::Bsd(..) => elf(env, args),
+        Libc::Glibc(_) | Libc::Musl | Libc::Bsd(..) | Libc::Solarish(_) => elf(env, args),
         Libc::Mingw => mingw(env, args),
         Libc::Darwin => darwin(env, args),
         Libc::Wasi => wasi(env, args),
@@ -519,6 +519,24 @@ fn android(env: &LinkEnv, args: &[String], api: u32) -> Result<Vec<String>> {
     Ok(out)
 }
 
+/// rustc passes Solaris ld's `-z ignore` and `-z record`, which are GNU
+/// ld's `--as-needed` and `--no-as-needed`.
+fn solaris_as_needed(user: &mut Vec<String>) {
+    let mut i = 0;
+    while i + 1 < user.len() {
+        let flag = match (user[i].as_str(), user[i + 1].as_str()) {
+            ("-z", "ignore") => "--as-needed",
+            ("-z", "record") => "--no-as-needed",
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        user.splice(i..i + 2, [flag.to_owned()]);
+        i += 1;
+    }
+}
+
 fn elf(env: &LinkEnv, args: &[String]) -> Result<Vec<String>> {
     let (start, libs) = defaults(args);
     let pie = args.iter().any(|a| a == "-pie" || a == "-static-pie");
@@ -716,6 +734,38 @@ fn elf(env: &LinkEnv, args: &[String]) -> Result<Vec<String>> {
                 tail.push(path(end));
             }
         }
+        Libc::Solarish(_) => {
+            solaris_as_needed(&mut user);
+            if let Some(sr) = env.sysroot {
+                if !shared {
+                    if start {
+                        out.push(path(sr.join("crt1.o")));
+                    }
+                    if !is_static && !has_dynamic_linker(&user) {
+                        out.push(format!(
+                            "--dynamic-linker={}",
+                            cross_sysroot::solarish::LDSO
+                        ));
+                    }
+                }
+                if start {
+                    out.push(path(sr.join("crtbegin.o")));
+                }
+                out.push(format!("-L{}", sr.display()));
+            }
+            // ld.so.1 reads only the SysV hash table.
+            if !user.iter().any(|a| a.starts_with("--hash-style")) {
+                out.push("--hash-style=sysv".into());
+            }
+            if libs {
+                tail.push("--as-needed".into());
+                if env.cxx {
+                    tail.extend([runtime, "-lm".into()]);
+                }
+                tail.extend(["-lgcc_s", "--no-as-needed", "-lc"].map(String::from));
+                tail.extend(compiler_builtins(env));
+            }
+        }
         _ => unreachable!(),
     }
     if matches!(env.target.libc, Libc::Glibc(_) | Libc::Musl)
@@ -729,10 +779,7 @@ fn elf(env: &LinkEnv, args: &[String]) -> Result<Vec<String>> {
     // gcc and clang always pass this for ELF; without PT_GNU_EH_FRAME the
     // unwinder cannot find .eh_frame and C++ throws terminate. rustc passes
     // it on its own links.
-    if matches!(env.target.libc, Libc::Glibc(_) | Libc::Musl | Libc::Bsd(..))
-        && !relocatable
-        && !user.iter().any(|a| a == "--eh-frame-hdr")
-    {
+    if env.target.is_elf() && !relocatable && !user.iter().any(|a| a == "--eh-frame-hdr") {
         out.push("--eh-frame-hdr".into());
     }
     if matches!(env.target.arch(), "riscv32gc" | "riscv64gc" | "riscv64a23")
@@ -1553,6 +1600,53 @@ mod tests {
     }
 
     #[test]
+    fn illumos_link_lines() {
+        let t = Target::parse("x86_64-unknown-illumos").unwrap();
+        let sr = Path::new("/sr");
+        // rustc's executable and cdylib links, abridged.
+        let args = s(&[
+            "-m64",
+            "-std=c99",
+            "x.o",
+            "-Wl,-z,ignore",
+            "-lsocket",
+            "-latomic",
+            "-lgcc_s",
+            "-lc",
+            "-lssp",
+            "-o",
+            "out",
+            "-nodefaultlibs",
+        ]);
+        let out = lld_args(&env_for(&t), &args).unwrap();
+        let pos = |a: &str| out.iter().position(|x| x == a).unwrap();
+        assert!(pos("--as-needed") < pos("-lsocket") && pos("-lsocket") < pos("-lssp"));
+        assert!(
+            !out.iter()
+                .any(|a| a == "ignore" || a == "-latomic" || a == "-std=c99")
+        );
+        assert!(out.contains(&"--dynamic-linker=/usr/lib/amd64/ld.so.1".into()));
+        assert!(
+            out.contains(&"--hash-style=sysv".into()) && out.contains(&"--eh-frame-hdr".into())
+        );
+        assert!(
+            !out.iter()
+                .any(|a| a == "-pie" || a.starts_with("--build-id"))
+        );
+        assert_eq!(out[2], path(sr.join("crt1.o")));
+        assert!(pos(&path(sr.join("crtbegin.o"))) < pos("x.o"));
+
+        let shared = [&args[..], &s(&["-shared"])].concat();
+        let out = lld_args(&env_for(&t), &shared).unwrap();
+        assert!(!out.contains(&path(sr.join("crt1.o"))));
+        assert!(!out.iter().any(|a| a.starts_with("--dynamic-linker")));
+        assert!(out.contains(&path(sr.join("crtbegin.o"))));
+
+        let out = lld_args(&env_for(&t), &s(&["x.o", "-o", "out"])).unwrap();
+        assert!(out.ends_with(&s(&["--as-needed", "-lgcc_s", "--no-as-needed", "-lc"])));
+    }
+
+    #[test]
     fn bsd_and_wasi_link_lines() {
         let fbsd = Target::parse("x86_64-unknown-freebsd.14").unwrap();
         let out = lld_args(&env_for(&fbsd), &s(&["x.o", "-lkvm", "-o", "out"])).unwrap();
@@ -1712,6 +1806,7 @@ mod tests {
             ("x86_64-unknown-linux-gnu", "-nodefaultlibs"),
             ("x86_64-unknown-linux-musl", "-nodefaultlibs"),
             ("x86_64-unknown-freebsd", "-nodefaultlibs"),
+            ("x86_64-unknown-illumos", "-nodefaultlibs"),
             ("aarch64-pc-windows-gnullvm", "-nolibc"),
         ] {
             let t = Target::parse(spec).unwrap();

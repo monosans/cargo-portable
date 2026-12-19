@@ -184,6 +184,7 @@ pub fn entries() -> Result<Vec<Entry>> {
         "freebsd",
         "netbsd",
         "openbsd",
+        "illumos",
         "darwin",
         "mingw",
         "windows",

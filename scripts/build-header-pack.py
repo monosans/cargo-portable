@@ -8,10 +8,11 @@ the libc++/libc++abi sources and the lists of files zig compiles for them.
 Every part unpacks into the same layout and carries its upstream licenses
 and a `parts/<part>` file naming the pack version. The zig binary is never
 run: only files from its lib/ directory, and libcxx.zig from its
-source, are read.
+source, are read. Zig has no illumos headers: that part comes from the
+illumos project's sysroot archive.
 
 usage: scripts/build-header-pack.py [--allow-unpinned] <pack version> <output dir>
-The pack version is the zig version, a dash and a revision (0.17.1-3).
+The pack version is the zig version, a dash and a revision (0.17.1-4).
 Writes <output dir>/cross-sysroot-data-<pack version>-<part>.tar.xz for each
 part and SHA256SUMS, and prints the sha256 of each part.
 Set ZIG_MIRRORS to a comma-separated list of Zig mirror base URLs to try before
@@ -34,6 +35,20 @@ import urllib.request
 ZIG_MIRROR_SOURCE = "github-messense-cargo-portable"
 LIBCXX_ZIG_URL = "https://codeberg.org/ziglang/zig/raw/tag/{v}/src/libs/libcxx.zig"
 LIBCXX18_ZIG_URL = "https://raw.githubusercontent.com/ziglang/zig/0.13.0/src/libcxx.zig"
+
+# The sysroot scripts/update-illumos-stubs.py reads, and the CDDL text of the
+# illumos-gate commit it was built from.
+ILLUMOS_SYSROOT = "20210501-e0b4275f34-v0"
+ILLUMOS_SYSROOT_URL = (
+    f"https://github.com/illumos/sysroot/releases/download/{ILLUMOS_SYSROOT}/"
+    f"illumos-sysroot-i386-{ILLUMOS_SYSROOT}.tar.gz"
+)
+ILLUMOS_SYSROOT_SHA256 = "28d8f4f6d84331ff1e99ac3d68b917cf8174897a5c00171c5e493253eb1587f6"
+ILLUMOS_LICENSE_URL = (
+    "https://raw.githubusercontent.com/illumos/illumos-gate/"
+    "2ed5ea5a06df7f669d20d88729c625981a0de7bc/usr/src/OPENSOLARIS.LICENSE"
+)
+ILLUMOS_LICENSE_SHA256 = "1ffb70c33c4f79f04e947facc5c7851f289609256aacb47fc115f700427d9520"
 
 # Pinned sha256s of upstream inputs per Zig release, so pack rebuilds never
 # silently consume modified or floating upstream files. 0.16.0 supplies the
@@ -330,6 +345,29 @@ def libcxx18_part(pack_version):
     return part
 
 
+def illumos_part(pack_version):
+    """The headers of the illumos sysroot, for illumos and Solaris targets."""
+    data = fetch(ILLUMOS_SYSROOT_URL, ILLUMOS_SYSROOT_SHA256)
+    part = {"licenses/illumos.txt": fetch(ILLUMOS_LICENSE_URL, ILLUMOS_LICENSE_SHA256)}
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
+        for m in t.getmembers():
+            if m.name.startswith("usr/include/") and (m.isfile() or m.issym()):
+                # extractfile follows the few symlinks (iso/*_iso.h).
+                part["include/illumos/" + m.name[len("usr/include/"):]] = t.extractfile(m).read()
+    part["parts/illumos"] = f"""\
+zig-{pack_version}
+This part of the cargo-portable header pack holds the C headers of the
+illumos sysroot {ILLUMOS_SYSROOT}
+({ILLUMOS_SYSROOT_URL}),
+written by scripts/build-header-pack.py in
+https://github.com/messense/cargo-portable. Each file keeps its upstream
+license, in the licenses/ directory:
+
+  include/illumos                                   illumos (CDDL-1.0 and others; see illumos.txt and the headers)
+""".encode()
+    return part
+
+
 def main():
     args = sys.argv[1:]
     allow_unpinned = False
@@ -389,6 +427,7 @@ def main():
             v=pack_version, zig=version, files=notice, licenses="licenses"
         ).encode()
     parts["libcxx18"] = libcxx18_part(pack_version)
+    parts["illumos"] = illumos_part(pack_version)
 
     os.makedirs(out_dir, exist_ok=True)
     sums = []

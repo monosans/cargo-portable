@@ -62,7 +62,7 @@ cargo portable build --isolated --audit --target x86_64-unknown-linux-gnu.2.34
 
 When you pass `--audit` to a build command, `cargo-portable` checks every executable and shared library that Cargo reported after the build succeeds, including cached outputs and merged `universal2` images. It skips host build scripts, proc macros, and static archives.
 
-The checks match `cargo portable audit --target`: architecture, interpreter path and glibc requirements on Linux GNU, architecture and interpreter path on musl and the BSDs (with warnings for FreeBSD symbol versions newer than the release), slices and explicit deployment pins on macOS, and format and architecture on Windows. Android and WASI targets, missing linked outputs, or failed checks return a nonzero exit status. Diagnostics go to stderr. With `--message-format=json`, stdout remains Cargo's JSON stream, so check the command exit status in CI even when Cargo reports `build-finished` success.
+The checks match `cargo portable audit --target`: architecture, interpreter path and glibc requirements on Linux GNU, architecture and interpreter path on musl, the BSDs, illumos and Solaris (with warnings for FreeBSD symbol versions newer than the release), slices and explicit deployment pins on macOS, and format and architecture on Windows. Android and WASI targets, missing linked outputs, or failed checks return a nonzero exit status. Diagnostics go to stderr. With `--message-format=json`, stdout remains Cargo's JSON stream, so check the command exit status in CI even when Cargo reports `build-finished` success.
 
 See [Auditing binaries](auditing.md) for standalone and recursive auditing.
 

@@ -1,8 +1,9 @@
 #!/bin/sh
-# Run the FreeBSD or NetBSD binaries ci-test.sh built, on that OS (CI runs
-# it in a vmactions VM). POSIX sh, as the BSDs have no bash by default.
+# Run the FreeBSD, NetBSD, illumos or Solaris binaries ci-test.sh built, on
+# that OS (CI runs it in a vmactions VM). POSIX sh, as the BSDs have no bash
+# by default.
 #
-# usage: scripts/bsd-run.sh <x86_64-unknown-freebsd|x86_64-unknown-netbsd|...> <dir>...
+# usage: scripts/bsd-run.sh <x86_64-unknown-freebsd|x86_64-unknown-illumos|...> <dir>...
 set -u
 target=$1
 shift

@@ -21,6 +21,7 @@ TARGETS=(
     x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-gnu i686-pc-windows-gnu
     x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
     x86_64-unknown-freebsd aarch64-unknown-freebsd i686-unknown-freebsd x86_64-unknown-netbsd
+    x86_64-unknown-illumos x86_64-pc-solaris
     wasm32-wasip1 wasm32-wasip2
 )
 CROSS_ARCHES=(arm64 armhf armel i386 ppc64el s390x riscv64 loong64)

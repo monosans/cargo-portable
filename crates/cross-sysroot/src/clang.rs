@@ -142,6 +142,9 @@ impl Clang {
 
     /// Select a compatible libc++ without downloading it.
     pub fn libcxx_pack(&self, target: &Target) -> Result<Pack> {
+        if let Libc::Solarish(_) = target.libc {
+            bail!("C++ is not supported for {target}: libc++ supports neither illumos nor Solaris");
+        }
         let line = self.version()?;
         if let Some((apple, major)) = parse_version(&line) {
             let (min, current) = if apple { (15, 17) } else { (16, 20) };
@@ -734,6 +737,8 @@ pub fn libc_include_dirs(libc: &Path, target: &Target) -> Vec<PathBuf> {
                 format!("generic-{os}"),
             ]
         }
+        // The headers of the illumos sysroot, for both illumos and Solaris.
+        Libc::Solarish(_) => vec!["illumos".into()],
     };
     names
         .into_iter()
@@ -1114,6 +1119,8 @@ fn build_target_flags(target: &Target, opts: &TargetFlagOptions<'_>) -> Vec<Stri
         // Clang's spelling of /Brepro, as for MinGW.
         Libc::Msvc if opts.codegen => f.push("-mno-incremental-linker-compatible".into()),
         Libc::Bsd(..) => f.push("-fPIE".into()),
+        // GCC on illumos defines it; Clang knows illumos only as Solaris.
+        Libc::Solarish(crate::Solarish::Illumos) => f.push("-D__illumos__".into()),
         Libc::Wasi => {
             if opts.libcxx.is_some() {
                 f.push("-fno-exceptions".into());

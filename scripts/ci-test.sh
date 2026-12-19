@@ -8,8 +8,8 @@
 #        scripts/ci-test.sh build-corpus <out dir> build the real-world -sys crate corpus
 #        scripts/ci-test.sh run <dir>...            run each binary this host can run
 #
-# Any host (Linux, macOS, Windows) builds every target. FreeBSD and NetBSD
-# binaries run on those OSes with scripts/bsd-run.sh. Running depends on the
+# Any host (Linux, macOS, Windows) builds every target. FreeBSD, NetBSD,
+# illumos and Solaris binaries run on those OSes with scripts/bsd-run.sh. Running depends on the
 # host: Linux runs the Linux binaries (under qemu-user for other architectures;
 # glibc 2.17 ones with CentOS 7's own ld-2.17.so as their interpreter where
 # CentOS 7 had that architecture, the rest against Debian's cross glibc) and the Windows ones
@@ -59,6 +59,7 @@ HELLO_TARGETS=(
     x86_64-pc-windows-gnu i686-pc-windows-gnu x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
     aarch64-apple-darwin x86_64-apple-darwin universal2-apple-darwin
     x86_64-unknown-freebsd aarch64-unknown-freebsd i686-unknown-freebsd x86_64-unknown-netbsd
+    x86_64-unknown-illumos x86_64-pc-solaris
 )
 C_TARGETS=(
     aarch64-unknown-linux-gnu.2.17 x86_64-unknown-linux-gnu.2.17 armv7-unknown-linux-gnueabihf.2.17
@@ -66,6 +67,7 @@ C_TARGETS=(
     armv7-unknown-linux-musleabihf x86_64-pc-windows-gnu i686-pc-windows-gnu
     x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm aarch64-apple-darwin x86_64-apple-darwin
     x86_64-unknown-freebsd aarch64-unknown-freebsd i686-unknown-freebsd x86_64-unknown-netbsd
+    x86_64-unknown-illumos x86_64-pc-solaris
 )
 WASI_TARGETS=(wasm32-wasip1 wasm32-wasip2)
 BINDGEN_TARGETS=(
@@ -372,11 +374,18 @@ build_c() {
     powerpc64le-* | s390x-* | armv5te-* | riscv64gc-* | loongarch64-*) ;;
     *) build_one ctest "$1" "$2" "$3" ;;
     esac
-    build_one cpptest "$1" "$2" "$3"
+    # libc++ supports neither illumos nor Solaris, and cdriver is C++.
+    local cxx=1
+    case $1 in
+    *-illumos | *-solaris) cxx= ;;
+    *) build_one cpptest "$1" "$2" "$3" ;;
+    esac
     # Windows hosts have no make for CMake's Makefile generator or for
     # configure scripts.
     if [[ $host != windows ]]; then
-        build_driver "$1" "$2" "$3"
+        if [[ -n $cxx ]]; then
+            build_driver "$1" "$2" "$3"
+        fi
         # configure and CMake need the host's sh, make and cmake. CLANG
         # keeps any other clang on PATH from being picked.
         # Not for Windows on Arm: cross compiling, zlib-ng ignores the
@@ -457,8 +466,8 @@ build() {
         check_mingw_crt "${HELLO_TARGETS[@]}"
         for t in "${HELLO_TARGETS[@]}"; do
             build_one hello "$t" "$nocc" "$out"
-            # linkme, which rustlib uses, has no NetBSD support.
-            [[ $t == universal2-* || $t == *-netbsd* ]] || build_rustlib "$t" "$clang_path" "$out"
+            # linkme, which rustlib uses, has no NetBSD or Solaris support.
+            [[ $t == universal2-* || $t == *-netbsd* || $t == *-solaris ]] || build_rustlib "$t" "$clang_path" "$out"
         done
         check_host_fresh "$clang_path"
         for t in "${HELLO_TARGETS[@]}"; do

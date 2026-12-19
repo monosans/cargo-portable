@@ -23,7 +23,7 @@ env:
   # The header pack is built from this zig release (the -zig hosts install
   # it from PyPI); keep both in sync with crates/cross-sysroot/src/data.rs.
   ZIG_VERSION: 0.17.1
-  PACK_VERSION: 0.17.1-3
+  PACK_VERSION: 0.17.1-4
 
 jobs:
   docs:
@@ -43,11 +43,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-          # Exercise the musl, glibc powerpc and iOS archive tests in binary_format.rs
-          # and the Thumb glibc sysroot test.
+          # Exercise the musl, glibc powerpc, illumos ELF and iOS archive tests in
+          # binary_format.rs and the Thumb glibc sysroot test.
           targets: >-
             riscv64gc-unknown-linux-musl, loongarch64-unknown-linux-musl, powerpc64-unknown-linux-musl,
-            powerpc-unknown-linux-gnu, aarch64-apple-ios, aarch64-apple-ios-sim, thumbv7neon-unknown-linux-gnueabihf
+            powerpc-unknown-linux-gnu, x86_64-unknown-illumos, x86_64-pc-solaris, aarch64-apple-ios,
+            aarch64-apple-ios-sim, thumbv7neon-unknown-linux-gnueabihf
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # For the -fuse-ld=mold and -fuse-ld=wild test.
@@ -196,7 +197,7 @@ jobs:
             powerpc-unknown-linux-gnu, x86_64-apple-darwin, aarch64-apple-darwin, x86_64-pc-windows-gnu, i686-pc-windows-gnu,
             x86_64-pc-windows-gnullvm, aarch64-pc-windows-gnullvm,
             x86_64-unknown-freebsd, aarch64-unknown-freebsd, i686-unknown-freebsd, x86_64-unknown-netbsd,
-            wasm32-wasip1, wasm32-wasip2
+            x86_64-unknown-illumos, x86_64-pc-solaris, wasm32-wasip1, wasm32-wasip2
       # cargo-portable's own build; the fixtures build from scratch.
       - uses: swatinem/rust-cache@v2
         with:
@@ -394,8 +395,8 @@ jobs:
         run: cargo build --release --locked
       - run: scripts/ci-test.sh run binaries/binaries-*/
 
-  # The FreeBSD and NetBSD binaries every host built, run on those OSes in
-  # QEMU VMs.
+  # The FreeBSD, NetBSD, illumos and Solaris binaries every host built, run
+  # on those OSes in QEMU VMs.
   run-bsd:
     needs: build
     if: ${{ !cancelled() }}
@@ -409,6 +410,12 @@ jobs:
           - os: netbsd
             release: '10.1'
             targets: x86_64-unknown-netbsd
+          - os: omnios
+            release: r151054
+            targets: x86_64-unknown-illumos
+          - os: solaris
+            release: '11.4'
+            targets: x86_64-pc-solaris
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -426,6 +433,20 @@ jobs:
       - name: Run on NetBSD
         if: matrix.os == 'netbsd'
         uses: vmactions/netbsd-vm@v1
+        with:
+          release: ${{ matrix.release }}
+          copyback: false
+          run: for t in ${{ matrix.targets }}; do sh scripts/bsd-run.sh "$t" binaries/binaries-* || exit 1; done
+      - name: Run on OmniOS
+        if: matrix.os == 'omnios'
+        uses: vmactions/omnios-vm@v1
+        with:
+          release: ${{ matrix.release }}
+          copyback: false
+          run: for t in ${{ matrix.targets }}; do sh scripts/bsd-run.sh "$t" binaries/binaries-* || exit 1; done
+      - name: Run on Solaris
+        if: matrix.os == 'solaris'
+        uses: vmactions/solaris-vm@v1
         with:
           release: ${{ matrix.release }}
           copyback: false

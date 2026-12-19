@@ -1350,6 +1350,59 @@ fn linux_powerpc_glibc_interpreter_and_arch() {
 }
 
 #[test]
+fn illumos_and_solaris_link_against_illumos_stubs() {
+    use cargo_portable::{Target, audit::Audit};
+    use goblin::elf::dynamic::{DT_GNU_HASH, DT_HASH};
+
+    let dir = TempDir::new("solarish");
+    for (triple, sysconf) in [
+        ("x86_64-unknown-illumos", "sysconf"),
+        ("x86_64-pc-solaris", "__sysconf_xpg7"),
+    ] {
+        if !target_installed(triple) {
+            eprintln!("skipping {triple}: rustup target is not installed");
+            continue;
+        }
+        let bytes = fs::read(build_hello(triple, dir.path(), &[])).unwrap();
+        Audit::parse(&bytes)
+            .unwrap()
+            .check(&Target::parse(triple).unwrap())
+            .unwrap();
+        let elf = goblin::elf::Elf::parse(&bytes).unwrap();
+        assert_eq!(elf.interpreter, Some("/usr/lib/amd64/ld.so.1"), "{triple}");
+        assert!(
+            elf.libraries.contains(&"libc.so.1"),
+            "{triple}: {:?}",
+            elf.libraries
+        );
+        let tags: Vec<_> = elf.dynamic.unwrap().dyns.iter().map(|d| d.d_tag).collect();
+        assert!(
+            tags.contains(&DT_HASH) && !tags.contains(&DT_GNU_HASH),
+            "{triple}: ld.so.1 reads only DT_HASH"
+        );
+        let dynsym = |name: &str| {
+            elf.dynsyms
+                .iter()
+                .find(|s| elf.dynstrtab.get_at(s.st_name) == Some(name))
+        };
+        // crt1.o's values-Xa.o and values-xpg6.o objects interpose libc's.
+        for name in ["_lib_version", "__xpg4", "__xpg6"] {
+            assert!(
+                dynsym(name).is_some_and(|s| s.st_shndx != 0),
+                "{triple}: {name}"
+            );
+        }
+        assert!(
+            dynsym(sysconf).is_some_and(|s| s.st_shndx == 0),
+            "{triple}: {sysconf}"
+        );
+        assert!(
+            elf_gnu_build_id(&ElfFile64::<Endianness>::parse(&*bytes).unwrap(), &bytes).is_none()
+        );
+    }
+}
+
+#[test]
 fn linux_glibc_headers_interp_verneed_and_build_id() {
     let cases = [
         (

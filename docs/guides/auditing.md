@@ -41,9 +41,9 @@ If `audit` can read a requirement but cannot confirm that it is optional, it cou
 
 `audit` also lists imported `GLIBCXX_*`, `CXXABI_*`, and `GCC_*` symbol versions and the libraries that provide them. Those versions do not count toward the glibc pin.
 
-### Auditing musl and BSD binaries
+### Auditing musl, BSD, illumos, and Solaris binaries
 
-A musl, FreeBSD, NetBSD, or OpenBSD `--target` checks the architecture and the target's standard loader path: `/lib/ld-musl-<arch>.so.1` for musl (for example `/lib/ld-musl-x86_64.so.1`), `/libexec/ld-elf.so.1` for FreeBSD, `/usr/libexec/ld.elf_so` for NetBSD, and `/usr/libexec/ld.so` for OpenBSD. Static binaries and shared libraries can omit the loader.
+A musl, FreeBSD, NetBSD, OpenBSD, illumos, or Solaris `--target` checks the architecture and the target's standard loader path: `/lib/ld-musl-<arch>.so.1` for musl (for example `/lib/ld-musl-x86_64.so.1`), `/libexec/ld-elf.so.1` for FreeBSD, `/usr/libexec/ld.elf_so` for NetBSD, `/usr/libexec/ld.so` for OpenBSD, and `/usr/lib/amd64/ld.so.1` for illumos and Solaris. Static binaries and shared libraries can omit the loader.
 
 For FreeBSD, `audit` also lists imported `FBSD_1.x` symbol versions. Each `FBSD_1.x` first appeared in FreeBSD x+7.0, but FreeBSD backports symbols into older releases under the newer version. For example, FreeBSD 14.1 exports `execvpe` at `FBSD_1.8`. The vendored FreeBSD symbol lists do not record which point release added a symbol, so a version newer than the target release produces a warning, not a failure. Without a release suffix, the check uses the release that builds default to (14.0):
 
@@ -56,7 +56,7 @@ $ cargo portable audit --target x86_64-unknown-freebsd.14.1 target/x86_64-unknow
 
 Check that the oldest release you support exports the listed symbols, or test on it.
 
-musl, NetBSD, and OpenBSD do not version their C library symbols, so `audit` has no minimum C library version to check for them.
+musl, NetBSD, and OpenBSD do not version their C library symbols, so `audit` has no minimum C library version to check for them. illumos and Solaris binaries link against unversioned stubs, so they carry no C library versions either.
 
 ### Rejecting absolute RPATH entries
 

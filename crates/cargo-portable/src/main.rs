@@ -53,6 +53,7 @@ targets: <arch>-unknown-linux-gnu*[.<glibc version>], <arch>-unknown-linux-musl*
          {aarch64,x86_64,i686}-linux-android.<minSdk>, armv7-linux-androideabi.<minSdk>
          (Rust and C JNI cdylibs; set ANDROID_NDK_HOME to NDK r28 or newer),
          <arch>-unknown-freebsd[.<release>], x86_64-unknown-netbsd[.<release>],
+         x86_64-unknown-illumos, x86_64-pc-solaris,
          wasm32-wasip1, wasm32-wasip2,
          <arch>-apple-darwin[.<version>], {x86_64,i686}-pc-windows-gnu,
          aarch64-apple-ios[.<version>], aarch64-apple-ios-sim[.<version>] (build: Rust staticlib only),
@@ -996,7 +997,7 @@ fn check_audit_target(t: &Target) -> Result<()> {
     use cargo_portable::Libc;
     if !t.is_elf() && !matches!(t.libc, Libc::Darwin | Libc::Mingw | Libc::Msvc) {
         bail!(
-            "audit --target takes a Linux (GNU or musl), BSD, macOS or Windows target, not `{t}`"
+            "audit --target takes a Linux (GNU or musl), BSD, illumos, Solaris, macOS or Windows target, not `{t}`"
         );
     }
     Ok(())

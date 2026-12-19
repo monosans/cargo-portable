@@ -773,10 +773,7 @@ fn link<'a>(
 ) -> Result<ExitCode> {
     let mut extra_lib_dirs = Vec::new();
     // ELF links default to libc++ even when build scripts request -lstdc++.
-    let elf = matches!(
-        config.target.libc,
-        Libc::Glibc(_) | Libc::Musl | Libc::Bsd(..)
-    );
+    let elf = config.target.is_elf();
     let stdcxx = args.iter().any(|a| a == "-lstdc++")
         || args.windows(2).any(|w| w[0] == "-l" && w[1] == "stdc++");
     // MSVC targets link Microsoft's C++ library, which the objects name.

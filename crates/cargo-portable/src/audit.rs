@@ -335,18 +335,19 @@ impl Audit {
         }
     }
 
-    /// Check the file against a Linux or BSD target: the architecture and
+    /// Check the file against a Linux, BSD, illumos or Solaris target: the architecture and
     /// interpreter must match and no mandatory glibc requirement may exceed
     /// the pin. Returns the glibc requirements that exceed it.
     pub fn check(&self, target: &Target) -> Result<Vec<&GlibcRequirement>> {
         if !target.is_elf() {
-            bail!("ELF audit requires a Linux or BSD target, not `{target}`");
+            bail!("ELF audit requires a Linux, BSD, illumos or Solaris target, not `{target}`");
         }
         self.check_arch(target)?;
         if self.requires_interpreter || self.interpreter.is_some() {
             let expected = match target.libc {
                 Libc::Glibc(_) => cross_sysroot::glibc::ldso(target)?.to_owned(),
                 Libc::Bsd(os, ..) => cross_sysroot::bsd::ldso(os).to_owned(),
+                Libc::Solarish(_) => cross_sysroot::solarish::LDSO.to_owned(),
                 _ => cross_sysroot::musl::ldso(target)?,
             };
             if self.interpreter.as_deref() != Some(&*expected) {

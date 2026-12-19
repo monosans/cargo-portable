@@ -17,6 +17,8 @@ For each target it prepares, and caches:
   `libgcc_s.so.1` stub;
 - FreeBSD and NetBSD targets at any release: stub libraries from zig's BSD
   symbol lists, plus `Scrt1.o` and `crtbeginS.o` (and `crtendS.o` on NetBSD);
+- illumos and Solaris (`x86_64`): stub libraries from the public symbols of
+  the illumos sysroot's libraries, plus `crt1.o` and `crtbegin.o`;
 - macOS targets: a minimal SDK with `libSystem.tbd` and link stubs for
   common framework APIs, `libobjc` and `libiconv` (no framework headers);
 - Windows GNU (`x86_64`, `i686`) and gnullvm (`x86_64`, `aarch64`) targets:
@@ -48,6 +50,8 @@ cache directory plus `cargo-portable`.
 
 ## Maintaining data and header packs
 
+- **Refreshing illumos stubs:** run `scripts/update-illumos-stubs.py` to
+  regenerate `data/illumos.symbols` from the pinned illumos sysroot archive.
 - **Refreshing macOS stubs:** run `scripts/update-macos-stubs.py` to regenerate
   the stubs from pinned Rust bindings and curated imports. The script checks
   each crate's attribution and MIT terms against `data/LICENSES`.

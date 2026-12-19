@@ -5,7 +5,7 @@
 [![docs.rs](https://docs.rs/cargo-portable/badge.svg)](https://docs.rs/cargo-portable/)
 [![User Guide](https://img.shields.io/badge/user%20guide-netlify-00C7B7?logo=netlify)](https://cargo-portable.netlify.app/)
 
-Cross-compile Rust projects to Linux, macOS, Windows, FreeBSD, NetBSD, WASI, iOS, and Android without Docker, `gcc`, or preinstalled cross-compiler sysroots. Most pure Rust targets need only `rustup`. See [Prerequisites](docs/getting-started/installation.md#prerequisites) for C and C++, Windows MSVC, macOS SDK, and Android NDK requirements.
+Cross-compile Rust projects to Linux, macOS, Windows, FreeBSD, NetBSD, illumos, Solaris, WASI, iOS, and Android without Docker, `gcc`, or preinstalled cross-compiler sysroots. Most pure Rust targets need only `rustup`. See [Prerequisites](docs/getting-started/installation.md#prerequisites) for C and C++, Windows MSVC, macOS SDK, and Android NDK requirements.
 
 ```sh
 rustup target add aarch64-unknown-linux-gnu
@@ -14,7 +14,7 @@ cargo portable build --release --target aarch64-unknown-linux-gnu.2.17
 
 ## Highlights
 
-- Cross-compile to Linux (glibc 2.17 to 2.44 and static or dynamic musl), [macOS](docs/guides/macos.md) (`x86_64`, `aarch64`, and `universal2` with built-in framework stubs), Windows (`gnu`, `gnullvm`, and [`msvc`](docs/guides/windows-msvc.md) with Microsoft's CRT and Windows SDK), FreeBSD, NetBSD, and WASI.
+- Cross-compile to Linux (glibc 2.17 to 2.44 and static or dynamic musl), [macOS](docs/guides/macos.md) (`x86_64`, `aarch64`, and `universal2` with built-in framework stubs), Windows (`gnu`, `gnullvm`, and [`msvc`](docs/guides/windows-msvc.md) with Microsoft's CRT and Windows SDK), FreeBSD, NetBSD, illumos, Solaris, and WASI.
 - Pin minimum OS runtimes per build (`aarch64-unknown-linux-gnu.2.17`, `aarch64-apple-darwin.13.0`, `x86_64-unknown-freebsd.15`) and keep versioned outputs separate with `--isolated`.
 - Build [C and C++ crates](docs/guides/c-and-cpp.md) through `cc-rs`, CMake, `bindgen`, and Autotools using bundled Clang, system Clang or Zig, cached header packs, and `libc++` (or optional static GNU `libstdc++`).
 - [Audit ELF, Mach-O, and PE binaries](docs/guides/auditing.md) on any host for architecture, minimum glibc or macOS versions, recursive sysroot dependencies, and RPATH policies.
@@ -96,6 +96,7 @@ Read the full user guide at [cargo-portable.netlify.app](https://cargo-portable.
 | Windows GNU / gnullvm (`x86_64`, `i686`, `aarch64`) | Cached MinGW import libraries and built-in `dlltool` for raw-dylib imports |
 | Windows MSVC (`x86_64`, `aarch64`, `i686`) | Uses `fetch-msvc-sdk` or `CARGO_PORTABLE_MSVC_SDK` with `clang-cl` and `lld-link` |
 | FreeBSD (`x86_64`, `aarch64`, `i686`) and NetBSD (`x86_64`) | FreeBSD 14+ and NetBSD 10.1+ with optional release suffix |
+| illumos and Solaris (`x86_64`) | Linked against the illumos sysroot's libraries; C only |
 | WASI (`wasm32-wasip1`, `wasm32-wasip2`, `wasm32-wasip1-threads`) | Rust, C, and C++ (`-fno-exceptions`) |
 | [iOS (ARM64 device and simulator)](docs/reference/targets.md#ios-static-libraries) | Separate Rust `staticlib` archives without an Apple SDK; link the app in Xcode |
 | [Android (`aarch64`, `armv7`, `x86_64`, `i686`)](docs/reference/targets.md#android-jni-libraries) | Rust and C JNI `cdylib` builds with an explicit API level, for example `aarch64-linux-android.24`. The default backend uses `ANDROID_NDK_HOME`. |
@@ -110,7 +111,7 @@ See [Supported targets](docs/reference/targets.md) for the exact triples and def
 | Linker | `rust-lld` (or `mold`/`wild` on Linux) | zig's `lld` | `lld-link` | Each target's `gcc` |
 | glibc version | Any from 2.17, per build | Any from 2.17, per build | Not applicable | The image's glibc |
 | C/C++ | `clang` + header pack; `libc++` (optional static `libstdc++` on Linux, MSVC STL on MSVC) | `zig cc`; `libc++` | `clang-cl` + MSVC SDK; MSVC STL | `gcc`; `libstdc++` |
-| Targets | glibc, musl, macOS, Windows (`gnu`/`gnullvm`/`msvc`), FreeBSD, NetBSD, WASI, iOS (`staticlib`), Android (NDK) | glibc, musl, macOS, Windows (`gnu`) | Windows (`msvc`) | Most Rust targets, with `cross test` under QEMU |
+| Targets | glibc, musl, macOS, Windows (`gnu`/`gnullvm`/`msvc`), FreeBSD, NetBSD, illumos, Solaris, WASI, iOS (`staticlib`), Android (NDK) | glibc, musl, macOS, Windows (`gnu`) | Windows (`msvc`) | Most Rust targets, with `cross test` under QEMU |
 
 ## How it works
 

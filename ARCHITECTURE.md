@@ -250,6 +250,48 @@ FreeBSD supplements Zig's lists with `libgeom`, `libkvm`, `libmemstat`,
 drops `-latomic`. OpenBSD is rejected because rustup ships no standard library
 for it and its unwinder links `libc++abi`.
 
+### illumos and Solaris
+
+Zig has no illumos or Solaris libc data, and Solaris 11.4's own headers and
+libraries are not open source. Both targets therefore use the illumos
+project's sysroot archive `20210501-e0b4275f34-v0`, the one Rust's CI builds
+the illumos standard library against.
+[`scripts/update-illumos-stubs.py`](scripts/update-illumos-stubs.py) reads
+the functions and objects its amd64 libraries export (`libc`, `libm`,
+`libsocket`, `libnsl` and the others rustc and common build scripts link)
+from their dynamic symbol tables into `data/illumos.symbols`, including
+`SUNWprivate` symbols, which the headers use: `assert` calls
+`__assert_c99`. The `illumos` header pack part holds the archive's
+`usr/include`.
+
+[`crates/cross-sysroot/src/solarish.rs`](crates/cross-sysroot/src/solarish.rs)
+generates unversioned stub libraries from that list, so binaries need no
+illumos-only symbol versions and also load on Solaris, plus the shared
+`libgcc_s.so.1` stub and `libc_nonshared.a` with the `__atomic_*` helpers.
+`crt1.o` follows illumos' `usr/src/lib/crt`: `_start` hands argc, argv and
+`ld.so.1`'s exit handler to `_start_crt`, which sets `_environ` and
+`___Argv`, calls `__fpstart` and runs `main`; `ld.so.1` runs the init and
+fini arrays. It
+also defines `_lib_version`, `__xpg4` and `__xpg6`, as the `values-Xa.o`
+and `values-xpg6.o` objects that GCC and Clang link do, and the libc stub
+refers to them so they land in the executable's dynamic symbol table, where
+libc and libm look them up. `crtbegin.o` defines `__dso_handle`.
+
+Solaris 11.4 runs binaries built against these libraries as it runs those
+built on older Solaris releases. Its stubs add `__sysconf_xpg7` and
+`__xnet7_socket`, which Rust's libc crate links on Solaris. A C function that
+illumos added after the fork links for Solaris too, but fails at run time if
+Solaris lacks it.
+
+The link driver translates rustc's Solaris ld flags `-z ignore` and
+`-z record` to `--as-needed` and `--no-as-needed`, uses
+`/usr/lib/amd64/ld.so.1` as the interpreter, and passes `--hash-style=sysv`,
+since `ld.so.1` does not read `DT_GNU_HASH`. Executables are not PIE, as with
+rustc's own illumos and Solaris links. C compiles target
+`x86_64-pc-solaris2.11`, and illumos adds `-D__illumos__` as its GCC does.
+C++ is rejected: libc++ supports neither OS. SPARC Solaris is not supported,
+as the illumos sysroot covers only x86.
+
 ### macOS
 
 [`crates/cross-sysroot/src/lib.rs`](crates/cross-sysroot/src/lib.rs) builds
@@ -382,7 +424,8 @@ versions builds use; `CARGO_PORTABLE_MSVC_SDK` replaces it.
 `.tar.xz` parts (`linux`, `darwin`, `windows`, `wasi`, `freebsd`, `netbsd`,
 `openbsd`, `libcxx`, and `libcxx18`) from pinned Zig releases without executing `zig`,
 verifying each upstream Zig tarball and `libcxx.zig` against
-`UPSTREAM_SHA256`. Each part is published on GitHub Releases (`data-<ver>`) and checked against
+`UPSTREAM_SHA256`, and the `illumos` part from the pinned illumos sysroot
+archive. Each part is published on GitHub Releases (`data-<ver>`) and checked against
 the sha256 pins in
 [`crates/cross-sysroot/src/data.rs`](crates/cross-sysroot/src/data.rs).
 GitHub releases enable `embedded-headers` and use `scripts/download-headers.py`
@@ -485,7 +528,8 @@ PR CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) cross-builds
 on Linux, macOS, Windows, `linux-zig`, and `windows-zig`, and runs every
 host's binaries on Linux (`qemu-user` with CentOS 7's `ld-2.17.so` for
 glibc 2.17), macOS (native + Rosetta), Windows (native + 32-bit Python for
-i686 `cdylib`), and FreeBSD/NetBSD QEMU VMs (`scripts/bsd-run.sh`).
+i686 `cdylib`), and FreeBSD, NetBSD, OmniOS and Solaris 11.4 QEMU VMs
+(`scripts/bsd-run.sh`).
 Before running a glibc binary, the Linux run job checks it with
 `cargo portable audit --target <target>`, so a binary built for the wrong
 architecture or needing a newer glibc than its target fails. It uses the

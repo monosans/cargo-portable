@@ -47,6 +47,7 @@ fn baseline(t: &Target) -> Option<String> {
         Libc::Glibc(v) => Some(format!("glibc {v}")),
         Libc::Bsd(_, major, minor) => Some(format!("{} {major}.{minor}", t.pack_part())),
         Libc::Darwin => Some(format!("macOS {}", t.macos_deployment_target())),
+        Libc::Solarish(cross_sysroot::Solarish::Solaris) => Some("Solaris 11.4".into()),
         _ => None,
     }
 }
@@ -254,6 +255,12 @@ fn check_clang(t: &Target, report: &mut Report) -> Result<()> {
     report.add("optional", "clang", format!("C/C++: {description}"));
     if t.libc == Libc::Msvc {
         report.add("optional", "clang", "C++ uses the MSVC SDK");
+    } else if let Libc::Solarish(_) = t.libc {
+        report.add(
+            "optional",
+            "clang",
+            "C++ is not supported: libc++ supports neither illumos nor Solaris",
+        );
     } else if libstdcxx.is_none() {
         let pack = match compiler {
             Some(c) => c.libcxx_pack(t)?,

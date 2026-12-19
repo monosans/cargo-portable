@@ -68,3 +68,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+illumos.symbols lists the names of the public functions and objects, and the
+sizes of the objects, that the amd64 libraries of the illumos sysroot
+20210501-e0b4275f34-v0 (https://github.com/illumos/sysroot/releases) export.
+scripts/update-illumos-stubs.py reads them from the libraries' dynamic symbol
+tables. illumos is distributed under the Common Development and Distribution
+License 1.0:
+https://github.com/illumos/illumos-gate/blob/master/usr/src/OPENSOLARIS.LICENSE

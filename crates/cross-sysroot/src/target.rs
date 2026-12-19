@@ -69,6 +69,15 @@ pub enum Libc {
     /// A BSD at a release (`major`, `minor`): the oldest one its binaries
     /// run on.
     Bsd(Bsd, u8, u8),
+    /// illumos, or Solaris 11.4, which links against illumos' libraries.
+    Solarish(Solarish),
+}
+
+/// The operating systems descended from OpenSolaris.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Solarish {
+    Illumos,
+    Solaris,
 }
 
 /// The BSDs zig ships libc data for.
@@ -852,6 +861,8 @@ impl Target {
                 "aarch64-unknown-freebsd",
                 "i686-unknown-freebsd",
                 "x86_64-unknown-netbsd",
+                "x86_64-unknown-illumos",
+                "x86_64-pc-solaris",
                 "wasm32-wasip1",
                 "wasm32-wasip2",
                 "wasm32-wasip1-threads",
@@ -919,9 +930,17 @@ impl Target {
             Libc::Msvc
         } else if triple.starts_with("wasm32-wasip") {
             Libc::Wasi
+        } else if triple == "x86_64-unknown-illumos" {
+            Libc::Solarish(Solarish::Illumos)
+        } else if triple == "x86_64-pc-solaris" {
+            Libc::Solarish(Solarish::Solaris)
+        } else if triple == "sparcv9-sun-solaris" {
+            bail!(
+                "`{spec}` is not supported: illumos, whose libraries Solaris targets link against, has no SPARC sysroot"
+            );
         } else {
             bail!(
-                "unsupported target `{spec}`: cargo-portable handles *-linux-gnu[.version], *-linux-musl*, Android.minSdk, *-apple-darwin, *-pc-windows-{{gnu,gnullvm,msvc}}, wasm32-wasip* and *-unknown-{{freebsd,netbsd}}[.version]"
+                "unsupported target `{spec}`: cargo-portable handles *-linux-gnu[.version], *-linux-musl*, Android.minSdk, *-apple-darwin, *-pc-windows-{{gnu,gnullvm,msvc}}, wasm32-wasip*, *-unknown-{{freebsd,netbsd}}[.version], x86_64-unknown-illumos and x86_64-pc-solaris"
             );
         };
         Ok(Self {
@@ -964,6 +983,8 @@ impl Target {
                 "{}{major}.{minor}",
                 self.triple.replacen("riscv64gc-", "riscv64-", 1)
             ),
+            // LLVM knows illumos as Solaris; Solaris 11 is SunOS 5.11.
+            Libc::Solarish(_) => format!("{}-pc-solaris2.11", self.arch()),
             // Clang selects the RISC-V profile with -march.
             _ if self.arch() == "riscv32gc" => self.triple.replacen("riscv32gc-", "riscv32-", 1),
             _ if self.arch().starts_with("mipsisa") => {
@@ -1040,12 +1061,16 @@ impl Target {
             Libc::Bsd(Bsd::FreeBsd, ..) => "freebsd",
             Libc::Bsd(Bsd::NetBsd, ..) => "netbsd",
             Libc::Bsd(Bsd::OpenBsd, ..) => "openbsd",
+            Libc::Solarish(_) => "illumos",
         }
     }
 
     /// Whether the target is an ELF platform linked with `rust-lld -flavor gnu`.
     pub fn is_elf(&self) -> bool {
-        matches!(self.libc, Libc::Glibc(_) | Libc::Musl | Libc::Bsd(..))
+        matches!(
+            self.libc,
+            Libc::Glibc(_) | Libc::Musl | Libc::Bsd(..) | Libc::Solarish(_)
+        )
     }
 }
 
@@ -1134,6 +1159,17 @@ mod tests {
             (t.bsd(), t.spec().as_str()),
             (Some(Bsd::NetBsd), "x86_64-unknown-netbsd.11")
         );
+
+        let illumos = Target::parse("x86_64-unknown-illumos").unwrap();
+        assert_eq!(illumos.libc, Libc::Solarish(Solarish::Illumos));
+        assert_eq!(illumos.clang_triple(), "x86_64-pc-solaris2.11");
+        assert_eq!(illumos.pack_part(), "illumos");
+        assert!(illumos.is_elf());
+        let solaris = Target::parse("x86_64-pc-solaris").unwrap();
+        assert_eq!(solaris.libc, Libc::Solarish(Solarish::Solaris));
+        assert_eq!(solaris.clang_triple(), "x86_64-pc-solaris2.11");
+        assert!(Target::parse("x86_64-pc-solaris.11").is_err());
+        assert!(Target::parse("sparcv9-sun-solaris").is_err());
 
         let wasip1 = Target::parse("wasm32-wasip1").unwrap();
         assert_eq!(wasip1.libc, Libc::Wasi);
